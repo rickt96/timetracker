@@ -14,9 +14,19 @@ class SimpleDocumentForm
     public static function configure(Schema $schema): Schema
     {
         return $schema->components([
+            // Titolo "alla ClickUp": grande, senza bordo, modificabile sul posto.
+            // Su una pagina appena creata ("Senza titolo") il testo è già
+            // selezionato, così basta iniziare a scrivere.
             TextInput::make('title')
                 ->label('Titolo')
+                ->hiddenLabel()
+                ->placeholder(Document::UNTITLED)
                 ->required()
+                ->extraAttributes(['class' => 'bg-transparent! shadow-none! ring-0!'])
+                ->extraInputAttributes(['class' => 'px-0! text-3xl! font-bold!'])
+                ->extraAlpineAttributes(fn (?Document $record): array => $record?->title === Document::UNTITLED
+                    ? ['x-init' => '$nextTick(() => { $el.focus(); $el.select() })']
+                    : [])
                 ->columnSpanFull(),
 
             DocumentForm::getContentEditor(),

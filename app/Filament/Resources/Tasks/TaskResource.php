@@ -7,7 +7,6 @@ use App\Filament\Resources\Tasks\Pages\EditTask;
 use App\Filament\Resources\Tasks\Pages\ListTasks;
 use App\Filament\Resources\Tasks\Schemas\TaskForm;
 use App\Filament\Resources\Tasks\Tables\TasksTable;
-use App\Filament\Resources\TimeEntries\TimeEntryResource;
 use App\Models\Task;
 use BackedEnum;
 use Filament\Actions\Action;
@@ -118,13 +117,10 @@ class TaskResource extends Resource
             // ->icon(Heroicon::PencilSquare),
             Action::make('create-time-entry')
                 ->label('Crea time entry')
-                // ->icon(Heroicon::OutlinedClock)
-                ->url(TimeEntryResource::getUrl('create', [
-                    'record' => $record,
-                    // parametri extra in GET per il pre-fill
-                    'task_id' => $record->id,
-                    'date' => now()->format('Y-m-d'),
-                ])),
+                // Modal invece del redirect alla pagina create: la global
+                // search non monta action, quindi si passa da un evento —
+                // vedi App\Livewire\LogTimeEntryModal.
+                ->dispatch('log-time-entry', ['taskId' => $record->getKey()]),
             Action::make('goto-url')
                 ->label('Apri url externo')
                 // ->icon(Heroicon::Link)

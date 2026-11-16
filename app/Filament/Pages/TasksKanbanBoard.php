@@ -2,7 +2,6 @@
 
 namespace App\Filament\Pages;
 
-use App\Actions\TimeEntry\CreateTimeEntryAction;
 use App\Enums\ClientSyncDriver;
 use App\Enums\ProjectStatus;
 use App\Enums\TaskPriority;
@@ -10,6 +9,7 @@ use App\Enums\TaskStatus;
 use App\Enums\WorkPackageStatus;
 use App\Filament\Resources\Tasks\Schemas\TaskForm;
 use App\Filament\Resources\Tasks\TaskResource;
+use App\Filament\Support\LogTimeEntryAction;
 use App\Models\Project;
 use App\Models\Task;
 use App\Models\WorkPackage;
@@ -19,16 +19,13 @@ use App\Services\Sync\Exceptions\ClickUpImportException;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
+use Filament\Actions\DeleteAction;
 use Filament\Facades\Filament;
-use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
-use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
-use Filament\Forms\Components\TimePicker;
 use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Component;
-use Filament\Schemas\Components\FusedGroup;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
@@ -37,8 +34,6 @@ use Filament\Support\Enums\Width;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\Auth;
-use Illuminate\Validation\ValidationException;
 use Mokhosh\FilamentKanban\Pages\KanbanBoard;
 use Override;
 
@@ -97,7 +92,7 @@ class TasksKanbanBoard extends KanbanBoard
 
     protected string $editModalCancelButtonLabel = 'Annulla';
 
-    protected bool $editModalSlideOver = false;
+    protected bool $editModalSlideOver = true;
 
     protected string $editModalWidth = Width::ScreenTwoExtraLarge->value;
 
@@ -537,74 +532,20 @@ class TasksKanbanBoard extends KanbanBoard
     }
 
     /**
-     * Per-card quick time logging. Triggered from the record view with the
-     * task id as the `record` argument (mountAction). The project/work
-     * package/rate are all derived from the task by CreateTimeEntryAction, so
-     * the modal only asks for the date and the from/to times.
+     * Per-card quick time logging, triggered from the record view with the
+     * task id as the `record` argument — see LogTimeEntryAction.
      */
     public function logTimeEntryAction(): Action
     {
-        return Action::make('logTimeEntry')
-            ->label('Registra ore')
-            ->icon(Heroicon::OutlinedClock)
-            ->modalHeading('Registra ore')
-            ->modalSubmitActionLabel('Registra')
-            ->schema([
-                DatePicker::make('date')
-                    ->label('Data')
-                    ->required()
-                    ->default(now()),
-                FusedGroup::make([
-                    TimePicker::make('started_at')
-                        ->hiddenLabel()
-                        ->seconds(false)
-                        ->default(now()->format('H:i'))
-                        ->required(),
-                    TimePicker::make('ended_at')
-                        ->hiddenLabel()
-                        ->seconds(false)
-                        ->default(now()->addHour()->format('H:i'))
-                        ->required(),
-                ])
-                    ->label('Dalle / alle'),
-                Textarea::make('description')
-                    ->label('Descrizione')
-                    ->maxLength(1000),
-            ])
-            ->action(function (array $data, array $arguments): void {
-                /** @var Task|null $task */
-                $task = $this->getEloquentQuery()->find($arguments['record'] ?? null);
+        return LogTimeEntryAction::make();
+    }
 
-                if ($task === null) {
-                    Notification::make()->danger()->title('Task non trovato')->send();
-
-                    return;
-                }
-
-                try {
-                    app(CreateTimeEntryAction::class)->handle(Auth::user(), [
-                        'project_id' => $task->workPackage->project_id,
-                        'task_id' => $task->getKey(),
-                        'date' => $data['date'],
-                        'started_at' => $data['started_at'],
-                        'ended_at' => $data['ended_at'],
-                        'description' => $data['description'] ?? null,
-                    ]);
-                } catch (ValidationException $exception) {
-                    Notification::make()
-                        ->danger()
-                        ->title('Registrazione non riuscita')
-                        ->body(collect($exception->errors())->flatten()->implode("\n"))
-                        ->send();
-
-                    return;
-                }
-
-                Notification::make()
-                    ->success()
-                    ->title('Ore registrate')
-                    ->body("« {$task->name} »")
-                    ->send();
-            });
+    public function deleteTimeEntryAction(): Action
+    {
+        // On a custom page there is no bound record: resolve it from the
+        // `record` argument, tenant-scoped (the id comes from the browser).
+        return DeleteAction::make('deleteTimeEntry')
+            ->label('Cancella task')
+            ->record(fn (array $arguments) => TaskResource::getEloquentQuery()->find($arguments['record'] ?? null));
     }
 }

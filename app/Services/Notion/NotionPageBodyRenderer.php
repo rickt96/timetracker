@@ -2,6 +2,7 @@
 
 namespace App\Services\Notion;
 
+use Closure;
 use Illuminate\Support\Str;
 
 /**
@@ -27,8 +28,17 @@ class NotionPageBodyRenderer
 
     private const string INDENT = '  ';
 
+    /**
+     * @param  Closure(string): ?string|null  $imageResolver  Called with an
+     *                                                        image block's Notion url; the returned url replaces it in the
+     *                                                        rendered `<img>` tag. Null (the default) leaves images as a
+     *                                                        plain "- Image: url" line, same as every other file type —
+     *                                                        only the Document import (whose content is real HTML) needs
+     *                                                        actual `<img>` tags, so the Task import stays untouched.
+     */
     public function __construct(
         private readonly NotionClient $client,
+        private readonly ?Closure $imageResolver = null,
     ) {}
 
     /**
@@ -105,7 +115,8 @@ class NotionPageBodyRenderer
             'equation' => $this->line($this->string($payload['expression'] ?? null)),
             'child_page', 'child_database' => $this->line($this->string($payload['title'] ?? null), '- '),
             'bookmark', 'embed', 'link_preview' => $this->line($this->string($payload['url'] ?? null), '- '),
-            'image', 'video', 'file', 'pdf', 'audio' => $this->renderFile($payload, $type),
+            'image' => $this->renderImage($payload),
+            'video', 'file', 'pdf', 'audio' => $this->renderFile($payload, $type),
             'table_row' => $this->renderTableRow($payload),
             // Pure containers: they carry no text, only children.
             'table', 'column_list', 'column', 'synced_block', 'table_of_contents', 'breadcrumb' => null,
@@ -151,6 +162,36 @@ class NotionPageBodyRenderer
         $label = $caption !== '' ? $caption : Str::ucfirst($type);
 
         return "- {$label}: {$url}";
+    }
+
+    /**
+     * Same url/caption extraction as renderFile(), but for 'image' specifically:
+     * with a resolver, the block becomes a real `<img>` tag (raw HTML survives
+     * CommonMark's default `html_input: allow` unchanged); without one, or if
+     * the resolver can't place the image (download failed), it falls back to
+     * the plain file line every other unsupported type gets.
+     *
+     * @param  array<mixed, mixed>  $payload
+     */
+    private function renderImage(array $payload): ?string
+    {
+        $external = $this->payload($payload, 'external');
+        $hosted = $this->payload($payload, 'file');
+        $url = $this->string($external['url'] ?? $hosted['url'] ?? null);
+
+        if ($url === '' || $this->imageResolver === null) {
+            return $this->renderFile($payload, 'image');
+        }
+
+        $resolvedUrl = ($this->imageResolver)($url);
+
+        if ($resolvedUrl === null) {
+            return $this->renderFile($payload, 'image');
+        }
+
+        $caption = $this->plainText($payload['caption'] ?? null);
+
+        return '<img src="'.e($resolvedUrl).'" alt="'.e($caption).'">';
     }
 
     /**

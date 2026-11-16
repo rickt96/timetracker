@@ -210,8 +210,11 @@ class DocumentImportService
     /**
      * Salva un'immagine sul disco allegati dell'editor, nella stessa cartella
      * usata dall'AdvancedRichEditor, e ne restituisce l'URL pubblico.
+     *
+     * Pubblico perché lo riusa anche NotionDocumentImportService per le
+     * immagini incontrate nelle pagine Notion, stesso identico trattamento.
      */
-    private function storeImage(string $binary, string $extension): string
+    public function storeImage(string $binary, string $extension): string
     {
         $extension = strtolower($extension);
         $extension = match ($extension) {

@@ -11,7 +11,6 @@ use App\Filament\Resources\Documents\Schemas\DocumentInfolist;
 use App\Filament\Resources\Documents\Tables\DocumentsTable;
 use App\Models\Document;
 use BackedEnum;
-use Filament\Actions\Action;
 use Filament\Facades\Filament;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
@@ -85,23 +84,26 @@ class DocumentResource extends Resource
     }
 
     /**
-     * Punta alla pagina "documents" della resource proprietaria del model
-     * documentable (Project, Client, ...), qualunque essa sia — risolta
-     * dinamicamente, non serve sapere in anticipo quali tipi esistono.
+     * URL del documento nella pagina "documents" (DocumentsPage) della resource
+     * proprietaria del documentable (Project, Client, ...), risolta
+     * dinamicamente. Null se non ha proprietario o la sua resource non ha
+     * quella pagina. Unico punto per i link ai documenti: ricerca globale,
+     * widget Preferiti/Recenti (ResolvesRecordLink).
      */
-    public static function getGlobalSearchResultActions(Model $record): array
+    public static function getDocumentsPageUrl(Document $record): ?string
     {
-        /** @var Document $record */
         $resource = $record->documentable ? Filament::getModelResource($record->documentable) : null;
 
         if (! $resource || ! $resource::hasPage('documents')) {
-            return [];
+            return null;
         }
 
-        return [
-            Action::make('goto-url')
-                ->label('Visualizza')
-                ->url($resource::getUrl('documents', ['record' => $record->documentable_id, 'document' => $record->id])),
-        ];
+        return $resource::getUrl('documents', ['record' => $record->documentable_id, 'document' => $record->urlSegment()]);
+    }
+
+    public static function getGlobalSearchResultUrl(Model $record): ?string
+    {
+        /** @var Document $record */
+        return static::getDocumentsPageUrl($record) ?? parent::getGlobalSearchResultUrl($record);
     }
 }

@@ -29,6 +29,19 @@
         'bg-danger-50 ring-2 ring-danger-600 dark:bg-gray-900 dark:ring-danger-400' => $isOverdue,
     ])
 >
+
+    @if ($project)
+        <div class="flex items-center gap-1.5 text-sm text-gray-500 dark:text-gray-400">
+            <span
+                class="size-2 shrink-0 rounded-full"
+                style="background-color: {{ $project->color ?: '#9ca3af' }}"
+            ></span>
+            <span class="truncate">
+                {{ $project->name }} @if($workPackage) / {{ $workPackage->name }} @endif
+            </span>
+        </div>
+    @endif
+
     <p class="flex items-start gap-1.5 text-sm font-medium text-gray-950 dark:text-white">
         <span class="min-w-0 flex-1">
             {{ $record->name }}
@@ -43,17 +56,7 @@
         @endif
     </p>
 
-    @if ($project)
-        <div class="flex items-center gap-1.5 text-xs text-gray-500 dark:text-gray-400">
-            <span
-                class="size-2 shrink-0 rounded-full"
-                style="background-color: {{ $project->color ?: '#9ca3af' }}"
-            ></span>
-            <span class="truncate">
-                {{ $project->name }} @if($workPackage) / {{ $workPackage->name }} @endif
-            </span>
-        </div>
-    @endif
+    
 
     @if (filled($record->tags))
         <div class="flex flex-wrap gap-1">
@@ -111,6 +114,20 @@
                 class="size-3.5 shrink-0"
             />
             <span class="truncate">Registra ore</span>
+        </button>
+
+        {{-- `.stop` tiene fuori il click del card (che aprirebbe il modale di modifica). --}}
+        <button
+            type="button"
+            x-on:click.stop
+            wire:click.stop="mountAction('deleteTimeEntry', { record: {{ $record->getKey() }} })"
+            class="flex items-center gap-1 text-xs text-gray-400 transition hover:text-primary-600 dark:hover:text-primary-400"
+        >
+            <x-filament::icon
+                icon="heroicon-m-trash"
+                class="size-3.5 shrink-0"
+            />
+            <span class="truncate">Cancella</span>
         </button>
     </div>
 

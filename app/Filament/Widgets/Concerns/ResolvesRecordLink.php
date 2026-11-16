@@ -2,12 +2,15 @@
 
 namespace App\Filament\Widgets\Concerns;
 
+use App\Filament\Resources\Documents\DocumentResource;
+use App\Models\Document;
 use Filament\Facades\Filament;
 use Illuminate\Database\Eloquent\Model;
 
 /**
  * Risolve tipo / titolo / URL di un record morphable per i widget tabella.
- * L'URL punta alla resource Filament del record (view, poi edit).
+ * L'URL punta alla resource Filament del record (view, poi edit); i documenti
+ * fanno eccezione e aprono la pagina Documenti del proprietario.
  */
 trait ResolvesRecordLink
 {
@@ -36,6 +39,11 @@ trait ResolvesRecordLink
 
         if (! $model || ! $resource) {
             return null;
+        }
+
+        // I documenti si aprono nella scheda Documenti del loro progetto/cliente.
+        if ($model instanceof Document && ($url = DocumentResource::getDocumentsPageUrl($model))) {
+            return $url;
         }
 
         foreach (['view', 'edit'] as $page) {

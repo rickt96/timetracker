@@ -22,3 +22,7 @@ yarn-error.log
 /.nova
 /.vscode
 /.zed
+docs/ISSUES.md
+
+# Comandi artisan oneshot ad uso privato
+/app/Console/Commands/OneShot

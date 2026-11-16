@@ -8,11 +8,12 @@ use App\Enums\TaskType;
 use App\Filament\Forms\Components\RichEditor\OpenLinkOnCtrlClickPlugin;
 use App\Filament\Forms\Components\RichEditor\RichContentCustomBlocks\ChecklistBlock;
 use App\Filament\Forms\Components\RichEditor\TaskMentionProvider;
+use App\Filament\Resources\Tasks\Pages\EditTask;
 use App\Models\Task;
 use App\Models\WorkPackage;
 use App\Support\TagOptions;
 use Filament\Facades\Filament;
-use Filament\Forms\Components\DateTimePicker;
+use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\RichEditor;
 use Filament\Forms\Components\RichEditor\ToolbarButtonGroup;
 use Filament\Forms\Components\Select;
@@ -50,7 +51,17 @@ class TaskForm
                         ->required()
                         ->maxLength(255)
                         ->columnSpanFull()
-                        ->visibleOn('create'),
+                        // Nascosto solo su EditTask, che mostra già il nome come
+                        // heading di pagina e lo rinomina con la sua action
+                        // "Rinomina" — non c'è un equivalente altrove (creazione,
+                        // o i modali del kanban board sia in creazione che in
+                        // modifica), quindi lì il campo deve restare visibile.
+                        // ->visibleOn('create') sembrava fare lo stesso, ma
+                        // confronta l'operation contro l'esatta stringa "create":
+                        // vera solo dentro le pagine Resource Create/Edit, mai nei
+                        // modali via Action o nel form del kanban board — lì il
+                        // campo spariva sempre, anche in creazione.
+                        ->hidden(fn ($livewire): bool => $livewire instanceof EditTask),
                     // basic
                     /* Select::make('work_package_id')
                             ->label('Work Package')
@@ -99,7 +110,7 @@ class TaskForm
                         ->default(fn (): int|string|null => Auth::id())
                         ->searchable()
                         ->preload(),
-                    DateTimePicker::make('expire')
+                    DatePicker::make('expire')
                         ->label('Scadenza'),
                     TextInput::make('external_id')
                         ->label('ID esterno')

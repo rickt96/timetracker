@@ -7,14 +7,15 @@ use App\Filament\Resources\Documents\Schemas\SimpleDocumentForm;
 use App\Models\Document;
 use App\Models\PageVisit;
 use BackedEnum;
+use Filament\Actions\Action;
 use Filament\Facades\Filament;
-use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ViewRecord;
 use Filament\Schemas\Schema;
 use Filament\Support\Enums\Width;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Contracts\Support\Htmlable;
 use Livewire\Attributes\On;
+use Livewire\Attributes\Session;
 use Override;
 
 /**
@@ -49,6 +50,25 @@ abstract class DocumentsPage extends ViewRecord
 
     public array $documentData = [];
 
+    /**
+     * Elenco documenti (widget in aside) visibile o no. In sessione perché
+     * ogni cambio documento è una nuova pagina (redirect con navigate).
+     */
+    #[Session]
+    public bool $showDocumentList = true;
+
+    #[Override]
+    protected function getHeaderActions(): array
+    {
+        return [
+            Action::make('toggleDocumentList')
+                ->label(fn (): string => $this->showDocumentList ? 'Nascondi elenco' : 'Mostra elenco')
+                ->icon(fn (): Heroicon => $this->showDocumentList ? Heroicon::OutlinedChevronDoubleLeft : Heroicon::OutlinedChevronDoubleRight)
+                ->color('gray')
+                ->action(fn () => $this->showDocumentList = ! $this->showDocumentList),
+        ];
+    }
+
     public function mount(int|string $record, ?string $document = null): void
     {
         parent::mount($record);
@@ -63,13 +83,21 @@ abstract class DocumentsPage extends ViewRecord
         }
     }
 
+    /**
+     * $documentId null = nessun documento aperto (es. dopo aver eliminato
+     * quello corrente). Le modifiche in sospeso del documento aperto
+     * arrivano con questa stessa richiesta, quindi si salvano prima di
+     * cambiare pagina.
+     */
     #[On('document-selected')]
-    public function selectDocument(int $documentId): void
+    public function selectDocument(?int $documentId): void
     {
-        $document = Document::query()->findOrFail($documentId);
+        $this->saveDocument();
+
+        $document = $documentId ? Document::query()->findOrFail($documentId) : null;
 
         $this->redirect(
-            static::getResource()::getUrl('documents', ['record' => $this->getRecord(), 'document' => $document->urlSegment()], tenant: Filament::getTenant()),
+            static::getResource()::getUrl('documents', ['record' => $this->getRecord(), 'document' => $document?->urlSegment()], tenant: Filament::getTenant()),
             navigate: true,
         );
     }
@@ -82,6 +110,10 @@ abstract class DocumentsPage extends ViewRecord
             ->operation('edit');
     }
 
+    /**
+     * Chiamato dal salvataggio automatico della vista (debounce lato client):
+     * niente notifica, lo stato "Salvato" è mostrato accanto al titolo.
+     */
     public function saveDocument(): void
     {
         $document = $this->getSelectedDocument();
@@ -92,7 +124,46 @@ abstract class DocumentsPage extends ViewRecord
 
         $document->update($this->documentEditorForm->getState());
 
-        Notification::make()->title('Documento salvato')->success()->send();
+        if ($document->wasChanged('title')) {
+            $this->dispatch('document-renamed');
+        }
+    }
+
+    /**
+     * Progetto/cliente › antenati › documento aperto. L'ultima voce non ha url.
+     *
+     * @return array<int, array{label: string, url: ?string}>
+     */
+    public function getDocumentBreadcrumbs(): array
+    {
+        $document = $this->getSelectedDocument();
+
+        if (! $document) {
+            return [];
+        }
+
+        $urlFor = fn (?Document $document): string => static::getResource()::getUrl(
+            'documents',
+            ['record' => $this->getRecord(), 'document' => $document?->urlSegment()],
+            tenant: Filament::getTenant(),
+        );
+
+        $crumbs = [['label' => $document->title, 'url' => null]];
+        $parent = $document->parent;
+
+        while ($parent) {
+            array_unshift($crumbs, ['label' => $parent->title, 'url' => $urlFor($parent)]);
+            $parent = $parent->parent;
+        }
+
+        $ownerTitle = $this->getRecordTitle();
+
+        array_unshift($crumbs, [
+            'label' => $ownerTitle instanceof Htmlable ? strip_tags($ownerTitle->toHtml()) : $ownerTitle,
+            'url' => $urlFor(null),
+        ]);
+
+        return $crumbs;
     }
 
     protected function getSelectedDocument(): ?Document

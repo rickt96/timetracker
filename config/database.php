@@ -38,9 +38,13 @@ return [
             'database' => env('DB_DATABASE', database_path('database.sqlite')),
             'prefix' => '',
             'foreign_key_constraints' => env('DB_FOREIGN_KEYS', true),
-            'busy_timeout' => 5000, // Tells SQLite to wait 5 seconds before failing
-            'journal_mode' => 'WAL', // Allows simultaneous reads and writes
-            'synchronous' => 'NORMAL', // Speeds up transactions considerably
+            'busy_timeout' => 5000, // wait up to 5 s for a lock (e.g. while Google Drive reads the file) instead of failing
+            // The DB lives in a Google Drive synced folder (DB_DATABASE): keep SQLite's default rollback journal.
+            // WAL is discouraged by SQLite on synced/network folders: Drive may upload .sqlite and -wal at different
+            // times (corruption / conflict copies). Same setup as money-tracker.
+            // Note: WAL is persistent in the file; it was switched back once with PRAGMA journal_mode=DELETE.
+            'journal_mode' => null,
+            'synchronous' => null,
             'transaction_mode' => 'DEFERRED',
         ],
 
